@@ -1,8 +1,20 @@
 services:
   - type: web
     name: my-video-downloader
-    runtime: python
+    runtime: docker
     plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: MAX_STORAGE_MB
+        value: "350"
+      - key: MIN_FREE_MB
+        value: "40"
+      - key: FILE_TTL_SECONDS
+        value: "7200"
+      - key: MAX_CONCURRENT_DOWNLOADS
+        value: "2"
+      - key: MAX_ACTIVE_JOBS
+        value: "8"
