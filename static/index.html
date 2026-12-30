@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Video Downloader</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:18px;background:linear-gradient(145deg,#101827,#080d18);color:#f5f7fb;font-family:Tahoma,Arial,sans-serif}
+main{width:min(680px,100%);background:#192231;border:1px solid #354154;border-radius:22px;padding:24px;box-shadow:0 20px 70px #0007}
+h1{font-size:25px;margin:0 0 8px}.sub{color:#b9c4d5;line-height:1.8;margin:0 0 22px}
+label{display:block;margin:16px 0 8px}input,select{width:100%;padding:14px;border:1px solid #39465a;border-radius:11px;background:#0e1725;color:#fff;font-size:15px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button,.download{border:0;border-radius:11px;padding:13px 18px;background:#8db7ff;color:#101827;font-weight:bold;text-decoration:none;cursor:pointer}
+#status{white-space:pre-wrap;color:#c3cede;line-height:1.7;margin-top:18px}.result{display:none;margin-top:18px;padding:15px;border:1px solid #39465a;border-radius:13px}
+.notice{font-size:12px;color:#aab6c8;line-height:1.8;border-top:1px solid #39465a;padding-top:14px;margin-top:22px}
+</style></head>
+<body><main>
+<h1>My Video Downloader</h1>
+<p class="sub">الصقي رابط صفحة الفيديو لتحليل مصادر الفيديو والجودات المتاحة.</p>
+<label for="url">رابط صفحة الفيديو</label>
+<input id="url" type="url" placeholder="https://example.com/watch/..." autocomplete="url">
+<div class="actions"><button id="inspect">تحليل الفيديو</button></div>
+<div id="status" role="status"></div>
+<section class="result" id="result"><strong id="title"></strong>
+<label for="formats">الجودة</label><select id="formats"></select>
+<div class="actions"><button id="download">تنزيل الفيديو</button></div><div id="file"></div>
+</section>
+<p class="notice">التطبيق يدعم المواقع التي يستطيع محرك التنزيل التعامل معها، ولا يضمن تنزيل كل صفحة. لا يتجاوز DRM أو تسجيل الدخول أو قيود الوصول. استخدميه فقط للمحتوى الذي تملكينه أو لديك إذن بتنزيله.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);let currentUrl="";
+$("inspect").onclick=async()=>{currentUrl=$("url").value.trim();if(!currentUrl){$("status").textContent="أدخلي رابطاً أولاً.";return}
+$("status").textContent="جارٍ تحليل الرابط…";$("result").style.display="none";
+try{const r=await fetch("/api/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:currentUrl})});const d=await r.json();if(!r.ok)throw Error(d.detail||"تعذر التحليل");
+$("title").textContent=d.title;$("formats").innerHTML="";(d.formats||[]).forEach(f=>{const o=document.createElement("option");o.value=f.format_id;o.textContent=f.label+" · "+f.ext+ (f.has_audio?"":" · فيديو فقط");$("formats").appendChild(o)});
+if(!d.formats?.length){const o=document.createElement("option");o.value="";o.textContent="الجودة الافتراضية";$("formats").appendChild(o)}
+$("result").style.display="block";$("status").textContent="اكتمل التحليل. اختاري الجودة."}catch(e){$("status").textContent=e.message}};
+$("download").onclick=async()=>{$("status").textContent="جارٍ التنزيل…";$("file").textContent="";
+try{const r=await fetch("/api/download",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:currentUrl,format_id:$("formats").value||null})});const d=await r.json();if(!r.ok)throw Error(d.detail||"فشل التنزيل");
+const a=document.createElement("a");a.className="download";a.href=d.download_url;a.textContent="حفظ الملف على الجهاز";a.download=d.filename;$("file").appendChild(a);$("status").textContent="اكتمل التنزيل."}catch(e){$("status").textContent=e.message}};
+</script></body></html>
