@@ -19,19 +19,21 @@ import subprocess
 import threading
 import time
 import uuid
+from html.parser import HTMLParser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
 
+import requests
 import yt_dlp
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, HttpUrl
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 
 BASE = Path(__file__).resolve().parent
 DOWNLOADS = Path(os.environ.get("DOWNLOADS_DIR") or (BASE / "downloads")).resolve()
@@ -699,6 +701,151 @@ def _cleanup_loop() -> None:
 threading.Thread(target=_cleanup_loop, name="cleanup", daemon=True).start()
 
 
+
+# --------------------------------------------------------------------------
+# Read-only page diagnostics (no DRM bypass, login, cookies or proxy)
+# --------------------------------------------------------------------------
+class _MediaHTMLParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.links: List[tuple[str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+        values = dict(attrs)
+        if tag.lower() in ("video", "source", "iframe"):
+            for key in ("src", "data-src"):
+                value = values.get(key)
+                if value:
+                    self.links.append((value.strip(), tag.lower()))
+
+
+def _media_kind(url: str) -> Optional[str]:
+    path = urlparse(url).path.lower()
+    if path.endswith(".m3u8"):
+        return "HLS (m3u8)"
+    if path.endswith(".mpd"):
+        return "DASH (mpd)"
+    if path.endswith((".mp4", ".m4v", ".webm", ".mov")):
+        return "ملف فيديو مباشر"
+    return None
+
+
+def diagnose_page(url: str) -> Dict[str, Any]:
+    """Fetch only the public page HTML and report visible media references."""
+    current = url
+    response = None
+    try:
+        for _ in range(4):
+            validate_url(current)
+            response = requests.get(
+                current,
+                headers={"Accept": "text/html,application/xhtml+xml"},
+                timeout=(8, 15),
+                allow_redirects=False,
+                stream=True,
+            )
+            if response.is_redirect or response.is_permanent_redirect:
+                location = response.headers.get("Location")
+                response.close()
+                if not location:
+                    raise UserFacingError("الموقع أعاد تحويلًا بلا عنوان وجهة.")
+                current = urljoin(current, location)
+                continue
+            break
+        else:
+            raise UserFacingError("عدد التحويلات بين الصفحات أكبر من المسموح.")
+        status = response.status_code
+        content_type = response.headers.get("Content-Type", "")
+        if status >= 400:
+            response.close()
+            return {
+                "page_status": status,
+                "content_type": content_type,
+                "final_host": urlparse(current).hostname,
+                "candidates": [],
+                "drm_hint": False,
+                "message": (
+                    "الموقع رفض طلب صفحة المشاهدة (403)."
+                    if status == 403 else
+                    "صفحة المشاهدة غير موجودة (404)."
+                    if status == 404 else
+                    f"السيرفر أعاد حالة HTTP {status}."
+                ),
+            }
+        chunks = []
+        total = 0
+        for chunk in response.iter_content(chunk_size=16384):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > 2 * 1024 * 1024:
+                break
+            chunks.append(chunk)
+        response.close()
+        raw = b"".join(chunks)
+        encoding = response.encoding or "utf-8"
+        html = raw.decode(encoding, "replace")
+        parser = _MediaHTMLParser()
+        parser.feed(html)
+        found: Dict[str, Dict[str, str]] = {}
+        raw_refs = list(parser.links)
+        pattern = r"""(?:(?:https?:)?//|/)[^"'\\s<>]+?\.(?:m3u8|mpd|mp4|m4v|webm|mov)(?:\?[^"'\\s<>]*)?"""
+        raw_refs.extend((match, "page source") for match in re.findall(pattern, html, re.I))
+        for ref, origin in raw_refs:
+            candidate = urljoin(current, ref.replace("\\/", "/"))
+            parsed = urlparse(candidate)
+            if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                continue
+            kind = _media_kind(candidate)
+            if not kind:
+                continue
+            # Validate candidate host before reporting it; never request it here.
+            try:
+                validate_url(candidate)
+            except HTTPException:
+                continue
+            key = parsed.scheme + "://" + parsed.netloc + parsed.path
+            found[key] = {
+                "kind": kind,
+                "host": parsed.hostname or "",
+                "path": parsed.path[-100:],
+                "found_in": origin,
+            }
+        lower = html.lower()
+        drm_hint = any(marker in lower for marker in (
+            "widevine", "playready", "fairplay", "com.widevine", "cenc:"
+        ))
+        candidates = list(found.values())[:20]
+        if status == 200 and not candidates:
+            message = (
+                "صفحة المشاهدة وصلت، لكن لم يظهر رابط فيديو مباشر في HTML الأولي. "
+                "قد يكون المشغّل ينشئ المصدر بعد تشغيل JavaScript أو يطلبه من خدمة منفصلة."
+            )
+        elif candidates:
+            message = "تم العثور على إشارات لمصادر فيديو داخل الصفحة. هذا لا يضمن أن الروابط ما زالت صالحة."
+        else:
+            message = "لم يمكن تحديد مصدر فيديو من الصفحة."
+        return {
+            "page_status": status,
+            "content_type": content_type,
+            "final_host": urlparse(current).hostname,
+            "candidates": candidates,
+            "drm_hint": drm_hint,
+            "message": message,
+            "truncated": total > 2 * 1024 * 1024,
+        }
+    except UserFacingError:
+        raise
+    except requests.RequestException as exc:
+        raise UserFacingError("تعذر الوصول إلى صفحة المشاهدة من خادم التطبيق: " + clean_error_text(exc))
+    finally:
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
+
+
 # --------------------------------------------------------------------------
 # API
 # --------------------------------------------------------------------------
@@ -713,6 +860,10 @@ class InspectRequest(BaseModel):
 class DownloadRequest(BaseModel):
     url: HttpUrl
     format_id: Optional[str] = None
+
+
+class DiagnoseRequest(BaseModel):
+    url: HttpUrl
 
 
 FORMAT_ID_RE = re.compile(r"^[A-Za-z0-9_.+\-*/]{1,80}$")
@@ -787,6 +938,16 @@ def inspect(req: InspectRequest) -> Dict[str, Any]:
         "ffmpeg": HAS_FFMPEG,
         "free_disk_mb": round(free_disk_bytes() / 1048576, 1),
     }
+
+
+@app.post("/api/diagnose")
+def diagnose(req: DiagnoseRequest) -> Dict[str, Any]:
+    url = str(req.url)
+    validate_url(url)
+    try:
+        return diagnose_page(url)
+    except UserFacingError as exc:
+        raise HTTPException(422, str(exc))
 
 
 @app.post("/api/download", status_code=202)
