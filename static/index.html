@@ -55,6 +55,18 @@
     <button id="clear" class="ghost" type="button">تفريغ</button>
   </div>
 
+
+  <div class="actions">
+    <button id="diagnose" class="ghost" type="button">تشخيص مصدر الفيديو</button>
+  </div>
+  <section class="card" id="diagnosis">
+    <strong>نتيجة التشخيص</strong>
+    <div class="meta" id="diagMeta" style="margin-top:8px"></div>
+    <p id="diagMessage" style="font-size:14px;line-height:1.8"></p>
+    <div id="diagCandidates" class="hint"></div>
+    <div class="hint">التشخيص يقرأ HTML الصفحة فقط؛ لا يسجّل الدخول، ولا يستخدم كوكيز أو VPN الخادم، ولا يتجاوز DRM. الروابط المعروضة مختصرة ولا تتضمن رموز الوصول المؤقتة.</div>
+  </section>
+
   <section class="card" id="result">
     <strong id="title"></strong>
     <div class="meta" id="meta"></div>
@@ -158,6 +170,50 @@
     if (u) {
       $("url").value = u;
       inspect();
+    }
+  }
+
+
+  async function diagnose() {
+    const url = $("url").value.trim();
+    if (!url) { say("أدخلي رابط صفحة المشاهدة أولاً."); $("url").focus(); return; }
+    $("diagnosis").classList.add("show");
+    $("diagMessage").textContent = "جارٍ فحص صفحة المشاهدة من خادم التطبيق…";
+    $("diagMeta").textContent = "";
+    $("diagCandidates").textContent = "";
+    $("diagnose").disabled = true;
+    try {
+      const r = await fetch("/api/diagnose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || "تعذر تشخيص الصفحة.");
+      $("diagMeta").textContent = "HTTP " + d.page_status + " · " + (d.content_type || "نوع المحتوى غير محدد") + " · " + (d.final_host || "");
+      $("diagMessage").textContent = d.message || "";
+      if (d.drm_hint) {
+        $("diagMessage").textContent += " ظهرت كلمات قد تشير إلى DRM في كود الصفحة، لكنها ليست دليلاً قاطعاً على وجود تشفير فعلي.";
+      }
+      if (d.truncated) $("diagMessage").textContent += " تم الاكتفاء بأول 2 ميجابايت من الصفحة.";
+      const list = d.candidates || [];
+      if (list.length) {
+        const ul = document.createElement("ul");
+        list.forEach((c) => {
+          const li = document.createElement("li");
+          li.textContent = c.kind + " — " + c.host + c.path + " · المصدر: " + c.found_in;
+          ul.appendChild(li);
+        });
+        $("diagCandidates").appendChild(ul);
+      } else {
+        $("diagCandidates").textContent = "لم تُكتشف روابط MP4 أو HLS أو DASH ظاهرة في HTML الأولي.";
+      }
+      say("انتهى تشخيص الصفحة.");
+    } catch (e) {
+      $("diagMessage").textContent = e.message || "تعذر تشخيص الصفحة.";
+      say(e.message || "تعذر التشخيص.", false, true);
+    } finally {
+      $("diagnose").disabled = false;
     }
   }
 
@@ -358,6 +414,7 @@
     state.info = null;
     $("url").value = "";
     $("result").classList.remove("show");
+    $("diagnosis").classList.remove("show");
     $("jobCard").classList.remove("show");
     $("fileWrap").innerHTML = "";
     $("bar").style.width = "0%";
@@ -367,6 +424,7 @@
   }
 
   $("inspect").addEventListener("click", inspect);
+  $("diagnose").addEventListener("click", diagnose);
   $("url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inspect(); } });
   $("formats").addEventListener("change", updateHint);
   $("download").addEventListener("click", startDownload);
