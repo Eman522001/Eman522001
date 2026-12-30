@@ -1,5 +1,40 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
-<style>body{font:14px Tahoma;width:290px;padding:12px;background:#151b26;color:#fff}button{padding:10px 14px;border:0;border-radius:8px;background:#8ab4ff}p{line-height:1.6;color:#c5cede}</style>
-<h3>اكتشاف الفيديو</h3><p>يفحص مصادر الفيديو التي تكشفها الصفحة للمتصفح.</p>
-<button id="scan">فحص الصفحة الحالية</button><p id="status"></p><div id="links"></div>
-<script src="popup.js"></script></html>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>اكتشاف روابط الفيديو</title>
+<style>
+  body{font:14px system-ui,Tahoma,Arial,sans-serif;width:320px;margin:0;padding:12px;background:#151b26;color:#fff}
+  h3{margin:0 0 4px;font-size:15px}
+  p{line-height:1.6;color:#c5cede;margin:6px 0}
+  label{display:block;font-size:12px;color:#93a1b8;margin:10px 0 4px}
+  input{width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #39465a;background:#0e1725;color:#fff;font-size:13px;direction:ltr}
+  button{padding:9px 12px;border:0;border-radius:8px;background:#8ab4ff;color:#101827;font-weight:700;cursor:pointer;font-family:inherit}
+  button:disabled{opacity:.55;cursor:default}
+  button.small{padding:5px 8px;font-size:12px;font-weight:600}
+  #status{margin-top:8px;font-size:12px;color:#c5cede;line-height:1.6}
+  .item{border-top:1px solid #2c3a4e;padding:8px 0;font-size:12px}
+  .url{color:#9fb3cf;word-break:break-all;direction:ltr;text-align:left;margin-bottom:6px}
+  .row{display:flex;gap:6px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+  <h3>اكتشاف روابط الفيديو</h3>
+  <p>يفحص مصادر الفيديو التي تكشفها الصفحة الحالية، ويفتحها في التطبيق مع الرابط جاهزاً.</p>
+
+  <label for="appUrl">عنوان التطبيق</label>
+  <input id="appUrl" type="url" placeholder="http://127.0.0.1:8000" spellcheck="false">
+  <div class="row" style="margin-top:6px">
+    <button id="save" class="small">حفظ العنوان</button>
+    <button id="open" class="small">فتح التطبيق</button>
+  </div>
+
+  <div class="row" style="margin-top:12px">
+    <button id="scan">فحص الصفحة الحالية</button>
+  </div>
+  <div id="status"></div>
+  <div id="links"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
