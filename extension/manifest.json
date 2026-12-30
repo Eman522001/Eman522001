@@ -1,9 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "My Video Downloader — Page Detector",
-  "version": "0.1.0",
-  "description": "Detects media URLs exposed by the current page.",
-  "permissions": ["activeTab", "scripting"],
-  "host_permissions": ["http://127.0.0.1:8000/*", "http://localhost:8000/*"],
-  "action": {"default_popup": "popup.html"}
+  "name": "Video Link Detector — My Video Downloader",
+  "version": "0.2.0",
+  "description": "يفحص الصفحة الحالية، ويجمع روابط الفيديو التي تكشفها، ويفتحها في تطبيق التنزيل مع تعبئة الرابط.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "اكتشاف روابط الفيديو"
+  }
 }
