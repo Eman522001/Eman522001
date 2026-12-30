@@ -789,7 +789,7 @@ def diagnose_page(url: str) -> Dict[str, Any]:
         parser.feed(html)
         found: Dict[str, Dict[str, str]] = {}
         raw_refs = list(parser.links)
-        pattern = r"""(?:(?:https?:)?//|/)[^"'\\s<>]+?\.(?:m3u8|mpd|mp4|m4v|webm|mov)(?:\?[^"'\\s<>]*)?"""
+        pattern = r"""(?:(?:https?:)?//|/)[^"'\s<>]+?\.(?:m3u8|mpd|mp4|m4v|webm|mov)(?:\?[^"'\s<>]*)?"""
         raw_refs.extend((match, "page source") for match in re.findall(pattern, html, re.I))
         for ref, origin in raw_refs:
             candidate = urljoin(current, ref.replace("\\/", "/"))
