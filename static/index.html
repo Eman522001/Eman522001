@@ -1,39 +1,395 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>My Video Downloader</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>تنزيل الفيديو</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:18px;background:linear-gradient(145deg,#101827,#080d18);color:#f5f7fb;font-family:Tahoma,Arial,sans-serif}
-main{width:min(680px,100%);background:#192231;border:1px solid #354154;border-radius:22px;padding:24px;box-shadow:0 20px 70px #0007}
-h1{font-size:25px;margin:0 0 8px}.sub{color:#b9c4d5;line-height:1.8;margin:0 0 22px}
-label{display:block;margin:16px 0 8px}input,select{width:100%;padding:14px;border:1px solid #39465a;border-radius:11px;background:#0e1725;color:#fff;font-size:15px}
-.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button,.download{border:0;border-radius:11px;padding:13px 18px;background:#8db7ff;color:#101827;font-weight:bold;text-decoration:none;cursor:pointer}
-#status{white-space:pre-wrap;color:#c3cede;line-height:1.7;margin-top:18px}.result{display:none;margin-top:18px;padding:15px;border:1px solid #39465a;border-radius:13px}
-.notice{font-size:12px;color:#aab6c8;line-height:1.8;border-top:1px solid #39465a;padding-top:14px;margin-top:22px}
-</style></head>
-<body><main>
-<h1>My Video Downloader</h1>
-<p class="sub">الصقي رابط صفحة الفيديو لتحليل مصادر الفيديو والجودات المتاحة.</p>
-<label for="url">رابط صفحة الفيديو</label>
-<input id="url" type="url" placeholder="https://example.com/watch/..." autocomplete="url">
-<div class="actions"><button id="inspect">تحليل الفيديو</button></div>
-<div id="status" role="status"></div>
-<section class="result" id="result"><strong id="title"></strong>
-<label for="formats">الجودة</label><select id="formats"></select>
-<div class="actions"><button id="download">تنزيل الفيديو</button></div><div id="file"></div>
-</section>
-<p class="notice">التطبيق يدعم المواقع التي يستطيع محرك التنزيل التعامل معها، ولا يضمن تنزيل كل صفحة. لا يتجاوز DRM أو تسجيل الدخول أو قيود الوصول. استخدميه فقط للمحتوى الذي تملكينه أو لديك إذن بتنزيله.</p>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;justify-content:center;padding:16px;background:linear-gradient(160deg,#101827,#080d18);color:#f5f7fb;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;-webkit-text-size-adjust:100%}
+  main{width:min(680px,100%);background:#192231;border:1px solid #354154;border-radius:20px;padding:20px;box-shadow:0 20px 60px #0007;align-self:flex-start;margin-top:8px}
+  h1{font-size:22px;margin:0 0 6px}
+  .sub{color:#b9c4d5;line-height:1.7;margin:0 0 16px;font-size:14px}
+  label{display:block;margin:14px 0 6px;font-size:14px;color:#d5dded}
+  input,select{width:100%;padding:14px;border:1px solid #39465a;border-radius:12px;background:#0e1725;color:#fff;font-size:16px;font-family:inherit}
+  input:focus,select:focus{outline:2px solid #8db7ff;outline-offset:1px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  button,.btn{border:0;border-radius:12px;padding:14px 18px;background:#8db7ff;color:#101827;font-weight:700;font-size:15px;text-decoration:none;cursor:pointer;font-family:inherit;display:inline-block;text-align:center}
+  button:disabled{opacity:.5;cursor:default}
+  button.ghost{background:#26344a;color:#dbe5f5;font-weight:600}
+  button.danger{background:#4a2630;color:#ffd7de;font-weight:600}
+  .banner{display:none;margin:0 0 14px;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.7}
+  .banner.warn{display:block;background:#3a2f18;border:1px solid #6b5525;color:#ffe6a8}
+  .banner.bad{display:block;background:#3a1f26;border:1px solid #6d3340;color:#ffd0d8}
+  .banner.ok{display:block;background:#173227;border:1px solid #2c5f47;color:#b7f0d4}
+  #status{white-space:pre-wrap;color:#c3cede;line-height:1.7;margin-top:16px;font-size:14px;min-height:1px}
+  #status.err{color:#ffb9c4}
+  .card{display:none;margin-top:16px;padding:14px;border:1px solid #39465a;border-radius:14px;background:#141d2b}
+  .card.show{display:block}
+  #title{font-size:15px;line-height:1.6;display:block;margin-bottom:4px;word-break:break-word}
+  .meta{font-size:12px;color:#93a1b8}
+  .bar{height:12px;border-radius:99px;background:#0c1522;overflow:hidden;margin:12px 0 8px;border:1px solid #2c3a4e}
+  .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4f8dfd,#8db7ff);transition:width .3s ease}
+  .row{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:#b9c4d5;flex-wrap:wrap}
+  .row b{color:#f5f7fb;font-weight:600}
+  .file-link{display:block;text-align:center;margin-top:6px}
+  .notice{font-size:12px;color:#aab6c8;line-height:1.8;border-top:1px solid #2c3a4e;padding-top:14px;margin-top:20px}
+  .hint{font-size:12px;color:#93a1b8;margin-top:6px;line-height:1.6}
+  .spinner{display:inline-block;width:12px;height:12px;border:2px solid #8db7ff;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px;margin-inline-end:6px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>تنزيل الفيديو</h1>
+  <p class="sub">الصقي رابط الصفحة، اختاري الجودة، ثم نزّلي. التنزيل يكمل في الخلفية حتى لو أغلقتِ الشاشة.</p>
+
+  <div id="banner" class="banner"></div>
+
+  <label for="url">رابط الفيديو أو الصفحة</label>
+  <input id="url" type="url" inputmode="url" placeholder="https://example.com/watch/..." autocomplete="url" dir="ltr">
+
+  <div class="actions">
+    <button id="inspect">تحليل الرابط</button>
+    <button id="clear" class="ghost" type="button">تفريغ</button>
+  </div>
+
+  <section class="card" id="result">
+    <strong id="title"></strong>
+    <div class="meta" id="meta"></div>
+    <label for="formats">الجودة</label>
+    <select id="formats"></select>
+    <div class="hint" id="fmtHint"></div>
+    <div class="actions">
+      <button id="download">تنزيل</button>
+    </div>
+  </section>
+
+  <section class="card" id="jobCard">
+    <div id="jobTitle" style="font-size:15px;line-height:1.6;word-break:break-word"></div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="row"><span id="jobState">…</span><span id="jobSpeed"></span></div>
+    <div class="row" style="margin-top:6px"><span id="jobSize"></span><span id="jobEta"></span></div>
+    <div class="actions" style="margin-top:12px">
+      <button id="cancel" class="danger" type="button">إلغاء التنزيل</button>
+      <button id="again" class="ghost" type="button">تنزيل آخر</button>
+    </div>
+    <div id="fileWrap" class="file-link"></div>
+  </section>
+
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <p class="notice">
+    التطبيق ينزّل فقط ما يسمح الموقع بتنزيله. لا يتجاوز DRM ولا تسجيل الدخول ولا أنظمة منع الوصول،
+    ولا يستخدم كوكيز أو تغيير هوية الطلب. لو رفض الموقع الطلب سيظهر لكِ سبب الرفض كما هو.
+    الملفات تُحذف من الخادم تلقائياً بعد ساعتين، فاحفظي الملف على جهازك بعد التنزيل.
+  </p>
 </main>
+
 <script>
-const $=id=>document.getElementById(id);let currentUrl="";
-$("inspect").onclick=async()=>{currentUrl=$("url").value.trim();if(!currentUrl){$("status").textContent="أدخلي رابطاً أولاً.";return}
-$("status").textContent="جارٍ تحليل الرابط…";$("result").style.display="none";
-try{const r=await fetch("/api/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:currentUrl})});const d=await r.json();if(!r.ok)throw Error(d.detail||"تعذر التحليل");
-$("title").textContent=d.title;$("formats").innerHTML="";(d.formats||[]).forEach(f=>{const o=document.createElement("option");o.value=f.format_id;o.textContent=f.label+" · "+f.ext+ (f.has_audio?"":" · فيديو فقط");$("formats").appendChild(o)});
-if(!d.formats?.length){const o=document.createElement("option");o.value="";o.textContent="الجودة الافتراضية";$("formats").appendChild(o)}
-$("result").style.display="block";$("status").textContent="اكتمل التحليل. اختاري الجودة."}catch(e){$("status").textContent=e.message}};
-$("download").onclick=async()=>{$("status").textContent="جارٍ التنزيل…";$("file").textContent="";
-try{const r=await fetch("/api/download",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:currentUrl,format_id:$("formats").value||null})});const d=await r.json();if(!r.ok)throw Error(d.detail||"فشل التنزيل");
-const a=document.createElement("a");a.className="download";a.href=d.download_url;a.textContent="حفظ الملف على الجهاز";a.download=d.filename;$("file").appendChild(a);$("status").textContent="اكتمل التنزيل."}catch(e){$("status").textContent=e.message}};
-</script></body></html>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const state = { url: "", jobId: null, timer: null, info: null, ffmpeg: true };
+
+  const STATUS_TEXT = {
+    queued: "في الانتظار…",
+    starting: "جارٍ التحضير…",
+    downloading: "جارٍ التنزيل…",
+    processing: "جارٍ الدمج/الإنهاء…",
+    done: "اكتمل التنزيل",
+    error: "تعذر التنزيل",
+    canceled: "أُلغي التنزيل",
+    expired: "انتهت صلاحية الملف",
+  };
+  const PHASE_TEXT = { video: "الفيديو", audio: "الصوت", file: "الملف" };
+
+  function say(msg, spin, isError) {
+    $("status").className = isError ? "err" : "";
+    $("status").innerHTML = "";
+    if (spin) {
+      const s = document.createElement("span");
+      s.className = "spinner";
+      $("status").appendChild(s);
+    }
+    $("status").appendChild(document.createTextNode(msg || ""));
+  }
+
+  function banner(kind, msg) {
+    const el = $("banner");
+    if (!msg) { el.className = "banner"; el.textContent = ""; return; }
+    el.className = "banner " + kind;
+    el.textContent = msg;
+  }
+
+  function fmtBytes(n) {
+    if (!n) return "";
+    const units = ["بايت", "ك.ب", "م.ب", "ج.ب"];
+    let v = n, i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return (i === 0 ? Math.round(v) : v.toFixed(1)) + " " + units[i];
+  }
+
+  function fmtEta(sec) {
+    if (sec === null || sec === undefined) return "";
+    if (sec <= 0) return "";
+    const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+    return m ? ("باقي " + m + " د " + s + " ث") : ("باقي " + s + " ث");
+  }
+
+  async function loadHealth() {
+    try {
+      const r = await fetch("/api/health");
+      const d = await r.json();
+      state.ffmpeg = !!d.ffmpeg;
+      if (!d.ffmpeg) {
+        banner("warn", "ffmpeg غير متاح على الخادم: التنزيل يعمل بجودة واحدة بصيغة واحدة، بدون دمج فيديو وصوت أو تحويل. الروابط المباشرة وMP4 تعمل، وبعض روابط HLS قد لا تعمل.");
+      } else if (typeof d.free_disk_mb === "number" && d.free_disk_mb < 150) {
+        banner("warn", "المساحة الحرة على الخادم قليلة (" + d.free_disk_mb + " ميجابايت). التنزيلات الكبيرة قد تتوقف.");
+      }
+    } catch (e) {
+      banner("bad", "تعذر الاتصال بالخادم. تأكدي أن التطبيق يعمل.");
+    }
+  }
+
+  function prefillFromQuery() {
+    const p = new URLSearchParams(location.search);
+    const u = p.get("url");
+    if (u) {
+      $("url").value = u;
+      inspect();
+    }
+  }
+
+  async function inspect() {
+    const url = $("url").value.trim();
+    if (!url) { say("أدخلي رابطاً أولاً."); $("url").focus(); return; }
+    state.url = url;
+    $("result").classList.remove("show");
+    $("download").disabled = true;
+    say("جارٍ تحليل الرابط…", true);
+    try {
+      const r = await fetch("/api/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || "تعذر تحليل الرابط.");
+      state.info = d;
+      $("title").textContent = d.title || "فيديو";
+      const metaBits = [];
+      if (d.extractor) metaBits.push(d.extractor);
+      if (d.duration) {
+        const m = Math.floor(d.duration / 60), s = Math.round(d.duration % 60);
+        metaBits.push(m + ":" + String(s).padStart(2, "0"));
+      }
+      $("meta").textContent = metaBits.join(" · ");
+
+      const sel = $("formats");
+      sel.innerHTML = "";
+      const list = d.formats || [];
+      if (!list.length) {
+        const o = document.createElement("option");
+        o.value = "";
+        o.textContent = "أفضل جودة متاحة";
+        sel.appendChild(o);
+      }
+      list.forEach((f) => {
+        const o = document.createElement("option");
+        o.value = f.format_id;
+        let text = f.label;
+        if (f.ext && f.ext.toLowerCase() !== String(f.label).toLowerCase()) text += " · " + f.ext;
+        if (f.needs_ffmpeg_missing) text += " · فيديو فقط (يحتاج ffmpeg)";
+        else if (f.needs_merge) text += " · فيديو فقط (يُدمج معه الصوت)";
+        if (f.filesize_text) text += " · " + f.filesize_text;
+        o.textContent = text;
+        o.dataset.needsMerge = f.needs_merge ? "1" : "";
+        o.dataset.noAudio = f.has_audio ? "" : "1";
+        sel.appendChild(o);
+      });
+      if (list.length) {
+        const firstOk = list.find((f) => f.has_audio) || list[0];
+        sel.value = firstOk.format_id;
+      }
+      updateHint();
+      $("result").classList.add("show");
+      $("download").disabled = false;
+      say("اكتمل التحليل. اختاري الجودة ثم اضغطي تنزيل.");
+    } catch (e) {
+      say(e.message || "تعذر تحليل الرابط.", false, true);
+    }
+  }
+
+  function updateHint() {
+    const sel = $("formats");
+    const opt = sel.options[sel.selectedIndex];
+    const hint = $("fmtHint");
+    $("download").disabled = false;
+    if (!opt) { hint.textContent = ""; return; }
+    if (opt.dataset.noAudio && opt.dataset.needsMerge) {
+      hint.textContent = "هذه الجودة فيديو فقط وسيُدمج معها الصوت تلقائياً.";
+    } else if (opt.dataset.noAudio && !state.ffmpeg) {
+      hint.textContent = "هذه الجودة فيديو فقط بدون صوت، وقد لا تُقبل بدون ffmpeg.";
+    } else {
+      hint.textContent = "";
+    }
+  }
+
+  function stopPolling() {
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  }
+
+  async function startDownload() {
+    if (!state.url) { say("حلّلي رابطاً أولاً."); return; }
+    const sel = $("formats");
+    const formatId = sel.value || null;
+    $("download").disabled = true;
+    $("fileWrap").innerHTML = "";
+    say("جارٍ بدء التنزيل…", true);
+    try {
+      const r = await fetch("/api/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: state.url, format_id: formatId })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || "تعذر بدء التنزيل.");
+      state.jobId = d.job_id;
+      try { localStorage.setItem("vd_job", d.job_id); } catch (e) {}
+      $("jobCard").classList.add("show");
+      $("jobTitle").textContent = ($("title").textContent || "");
+      say("بدأ التنزيل. يمكنك ترك الشاشة، التنزيل يكمل في الخلفية.");
+      poll();
+      stopPolling();
+      state.timer = setInterval(poll, 1000);
+    } catch (e) {
+      say(e.message || "تعذر بدء التنزيل.", false, true);
+      $("download").disabled = false;
+    }
+  }
+
+  async function poll() {
+    if (!state.jobId) return;
+    try {
+      const r = await fetch("/api/job/" + encodeURIComponent(state.jobId));
+      if (r.status === 404) {
+        stopPolling();
+        say("انتهى هذا التنزيل أو حُذف من الخادم. ابدئي من جديد.");
+        try { localStorage.removeItem("vd_job"); } catch (e) {}
+        return;
+      }
+      const d = await r.json();
+      render(d);
+      if (["done", "error", "canceled", "expired"].includes(d.status)) {
+        stopPolling();
+        try { localStorage.removeItem("vd_job"); } catch (e) {}
+        $("download").disabled = false;
+      }
+    } catch (e) {
+      // a network hiccup should not kill the poll loop; the job keeps running server-side
+    }
+  }
+
+  function render(j) {
+    const pct = Math.max(0, Math.min(100, j.percent || 0));
+    $("bar").style.width = pct + "%";
+    let stateText = STATUS_TEXT[j.status] || j.status;
+    if (j.status === "downloading" && j.phase && j.phase !== "file") {
+      stateText = "جارٍ تنزيل " + (PHASE_TEXT[j.phase] || j.phase) + " · " + Math.round(j.phase_percent) + "%";
+    } else if (j.status === "downloading") {
+      stateText = "جارٍ التنزيل · " + Math.round(j.percent) + "%";
+    }
+    $("jobState").textContent = stateText;
+    $("jobSpeed").textContent = j.speed_text ? "السرعة " + j.speed_text : "";
+    const sizeBits = [];
+    if (j.downloaded_bytes) sizeBits.push(fmtBytes(j.downloaded_bytes) + (j.total_bytes ? " / " + fmtBytes(j.total_bytes) : ""));
+    else if (j.expected_size_text) sizeBits.push("الحجم المتوقع " + j.expected_size_text);
+    $("jobSize").textContent = sizeBits.join(" ");
+    $("jobEta").textContent = j.status === "downloading" ? fmtEta(j.eta) : (j.status === "processing" ? "لحظات…" : "");
+    $("cancel").style.display = j.can_cancel ? "inline-block" : "none";
+    $("cancel").disabled = !j.can_cancel;
+
+    if (j.title) $("jobTitle").textContent = j.title;
+
+    if (j.note) banner("warn", j.note);
+
+    if (j.status === "done" && j.download_url) {
+      say("اكتمل التنزيل" + (j.size_text ? " (" + j.size_text + ")" : "") + ". الملف يبقى على الخادم ساعتين.");
+      const wrap = $("fileWrap");
+      wrap.innerHTML = "";
+      const a = document.createElement("a");
+      a.className = "btn";
+      a.href = j.download_url;
+      a.textContent = "حفظ الملف على الجهاز";
+      a.setAttribute("download", j.filename || "");
+      wrap.appendChild(a);
+      const tip = document.createElement("div");
+      tip.className = "hint";
+      tip.textContent = "لو فتح الملف في المتصفح بدل الحفظ، اضغطي مطوّلاً على الرابط ثم «تنزيل الرابط».";
+      wrap.appendChild(tip);
+    } else if (j.status === "error") {
+      say(j.error || "تعذر التنزيل.", false, true);
+      $("bar").style.width = "0%";
+    } else if (j.status === "canceled") {
+      say("أُلغي التنزيل وحُذف الملف الجزئي.");
+      $("bar").style.width = "0%";
+    } else if (j.status === "expired") {
+      say("انتهت صلاحية الملف وحُذف من الخادم. أعيدي التنزيل.");
+    }
+  }
+
+  async function cancelJob() {
+    if (!state.jobId) return;
+    $("cancel").disabled = true;
+    try {
+      await fetch("/api/job/" + encodeURIComponent(state.jobId) + "/cancel", { method: "POST" });
+      say("جارٍ الإلغاء…");
+      poll();
+    } catch (e) {
+      say("تعذر الإلغاء: " + e.message);
+    }
+  }
+
+  function reset() {
+    stopPolling();
+    state.jobId = null;
+    state.url = "";
+    state.info = null;
+    $("url").value = "";
+    $("result").classList.remove("show");
+    $("jobCard").classList.remove("show");
+    $("fileWrap").innerHTML = "";
+    $("bar").style.width = "0%";
+    say("");
+    try { localStorage.removeItem("vd_job"); } catch (e) {}
+    $("url").focus();
+  }
+
+  $("inspect").addEventListener("click", inspect);
+  $("url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inspect(); } });
+  $("formats").addEventListener("change", updateHint);
+  $("download").addEventListener("click", startDownload);
+  $("cancel").addEventListener("click", cancelJob);
+  $("again").addEventListener("click", reset);
+  $("clear").addEventListener("click", reset);
+
+  loadHealth();
+
+  // an incoming ?url= link (from the extension) always wins
+  const incoming = new URLSearchParams(location.search).get("url");
+  let saved = null;
+  try { saved = localStorage.getItem("vd_job"); } catch (e) {}
+  if (incoming) {
+    prefillFromQuery();
+  } else if (saved) {
+    // resume a running job after a reload or a phone screen lock
+    state.jobId = saved;
+    $("jobCard").classList.add("show");
+    poll();
+    state.timer = setInterval(poll, 1500);
+  }
+})();
+</script>
+</body>
+</html>
