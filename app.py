@@ -13,6 +13,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -28,8 +29,8 @@ from urllib.parse import urlparse, urljoin
 
 import requests
 import yt_dlp
-from fastapi import FastAPI, HTTPException, Response
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, HttpUrl
 
@@ -851,6 +852,113 @@ def diagnose_page(url: str) -> Dict[str, Any]:
 # --------------------------------------------------------------------------
 app = FastAPI(title="My Video Downloader", version=APP_VERSION)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+
+
+# --------------------------------------------------------------------------
+# Shared-secret gate
+#
+# The app is meant to be reachable from a phone on a public URL, so every
+# request except the platform health probe needs a shared secret. The secret
+# lives in the APP_TOKEN environment variable, never in the repo. Without it
+# the app refuses to start rather than running open.
+# --------------------------------------------------------------------------
+APP_TOKEN = (os.environ.get("APP_TOKEN") or os.environ.get("APP_SECRET") or "").strip()
+if not APP_TOKEN:
+    raise SystemExit(
+        "APP_TOKEN is not set, so this app refuses to start. "
+        "Set APP_TOKEN to a long random value, then open the app once as "
+        "https://<host>/?t=<that value> to sign this browser in."
+    )
+
+COOKIE_NAME = "vd_auth"
+COOKIE_MAX_AGE = 60 * 60 * 24 * 365
+# The platform's health probe cannot carry the secret; this path returns a
+# bare 200 and no information about the app.
+PUBLIC_PATHS = {"/healthz"}
+
+
+class LockedPage(HTMLResponse):
+    def __init__(self) -> None:
+        super().__init__(
+            """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>التطبيق محمي</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101827;
+color:#f5f7fb;font-family:system-ui,Tahoma,Arial,sans-serif;padding:24px}
+main{max-width:520px;background:#192231;border:1px solid #354154;border-radius:20px;padding:24px}
+h1{font-size:20px;margin:0 0 10px}p{line-height:1.9;color:#c3cede;margin:0}
+</style></head><body><main>
+<h1>التطبيق محمي</h1>
+<p>افتحي الرابط الكامل الذي فيه المفتاح مرة واحدة من هذا المتصفح، وبعدها يعمل التطبيق عادي من نفس الجهاز.
+<br><br>الرابط شكله: <span dir="ltr">https://&lt;العنوان&gt;/?t=&lt;المفتاح&gt;</span></p>
+</main></body></html>""",
+            status_code=401,
+        )
+
+
+def _supplied_token(request: Request):
+    """Return (value, source) for the secret carried by this request."""
+    value = request.query_params.get("t")
+    if value:
+        return value, "query"
+    value = request.headers.get("x-app-token")
+    if value:
+        return value, "header"
+    auth = request.headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip(), "header"
+    value = request.cookies.get(COOKIE_NAME)
+    if value:
+        return value, "cookie"
+    return None, None
+
+
+def _is_https(request: Request) -> bool:
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
+    return proto.split(",")[0].strip() == "https"
+
+
+def _url_without_token(request: Request) -> str:
+    pairs = [(k, v) for k, v in request.query_params.multi_items() if k != "t"]
+    url = request.url.replace(query="")
+    if pairs:
+        from urllib.parse import urlencode
+
+        url = url.replace(query=urlencode(pairs))
+    return str(url)
+
+
+@app.middleware("http")
+async def require_token(request: Request, call_next):
+    if request.url.path in PUBLIC_PATHS:
+        return await call_next(request)
+    value, source = _supplied_token(request)
+    if value and secrets.compare_digest(value, APP_TOKEN):
+        if source == "query":
+            # Turn the one-time link into a cookie and drop the secret from the address bar.
+            response = RedirectResponse(_url_without_token(request), status_code=303)
+            response.set_cookie(
+                COOKIE_NAME,
+                APP_TOKEN,
+                max_age=COOKIE_MAX_AGE,
+                httponly=True,
+                samesite="lax",
+                secure=_is_https(request),
+            )
+            return response
+        return await call_next(request)
+    wants_html = "text/html" in (request.headers.get("accept") or "")
+    if wants_html or request.url.path == "/":
+        return LockedPage()
+    return JSONResponse(
+        {"detail": "هذا التطبيق محمي بمفتاح. افتحي الرابط الكامل مرة واحدة من هذا المتصفح."},
+        status_code=401,
+    )
+
+
+@app.get("/healthz")
+def healthz() -> Dict[str, bool]:
+    return {"ok": True}
 
 
 class InspectRequest(BaseModel):
